@@ -1,54 +1,60 @@
 # dataverse-obraa
 
-An archiver plugin for Harvard Dataverse 6.12+ that connects published datasets to [OBRAA](https://obraa.org) (`dx.obraa.org`).
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Dataverse](https://img.shields.io/badge/Dataverse-6.12%2B-orange.svg)](https://dataverse.org)
+[![Java](https://img.shields.io/badge/Java-21-red.svg)](pom.xml)
 
-When a dataset is published, the plugin sends a small JSON metadata record (under 3 KB) to OBRAA. That single request does three things for the dataset:
+An archiver plugin for Harvard Dataverse 6.12+ that connects published datasets to [OBRAA](https://obraa.org) (`dx.obraa.org`) for automatic Internet Archive snapshots, AI scraping opt-out headers, and global indexing.
 
-1. Requests an Internet Archive snapshot of the dataset's public page so citations still work if your server moves or goes offline.
-2. Serves AI and TDM consent headers (`TDM-Reservation`, `TDM-Policy`, `Content-Usage`, `Content-Signal`, and `X-Robots-Tag: noai, noimageai`) on the OBRAA resolver page so researchers can opt out of AI training crawlers.
-3. Indexes the dataset metadata in OAI-PMH (`oai_dc`, `oai_datacite`, `oai_openaire`), IndexNow, and your organization's page on `obraa.org`.
+It works with any persistent identifier your Dataverse already uses: DataCite DOIs, EZID DOIs, Crossref DOIs, ARKs (including [`gdcc/pids-ark`](https://github.com/gdcc/pids-ark)), and Handles.
 
-It works with whatever persistent identifier your Dataverse already uses: DataCite DOIs, EZID DOIs, Crossref DOIs, ARKs (including [`gdcc/pids-ark`](https://github.com/gdcc/pids-ark)), and Handles. It does not upload dataset files, PDFs, or BagIt zips to OBRAA, and it does not require any changes to Dataverse core code.
+## Why Use This Plugin
 
-## How It Works
+Dataverse handles local storage, versioning, and PID minting well, but repository admins often need three more things after a dataset is published:
 
-The plugin implements `edu.harvard.iq.dataverse.engine.command.impl.AbstractSubmitToArchiveCommand` and runs through Dataverse's built-in `PostPublishDataset` `"archiver"` workflow step.
+1. Automatic Internet Archive (SPN2/IAS3) snapshots of each dataset's public landing page, so links stay alive even if a server moves or goes offline.
+2. Per-dataset AI and TDM consent headers (`TDM-Reservation`, `TDM-Policy`, IETF `Content-Usage`, `Content-Signal`, and `X-Robots-Tag: noai, noimageai`) served on the dataset's resolver page.
+3. External indexing through OAI-PMH (`oai_dc`, `oai_datacite`, `oai_openaire`), IndexNow, and your institution's page on `obraa.org`, without changing your current PID provider or editing Dataverse core code.
+
+OBRAA is a metadata and PID resolver service, not a file host. This plugin never uploads dataset files, PDFs, or BagIt zips to OBRAA. It only sends a small JSON metadata payload (under 3 KB) when a version is published.
+
+## Architecture
+
+`dataverse-obraa` implements `edu.harvard.iq.dataverse.engine.command.impl.AbstractSubmitToArchiveCommand` and attaches to Dataverse's built-in `PostPublishDataset` `"archiver"` workflow step.
 
 ```mermaid
 flowchart LR
     DV["Harvard Dataverse 6.x<br/>(DOI, ARK, or Handle)"]
     WF["PostPublishDataset<br/>Built-in archiver step"]
     CMD["ObraaSubmitToArchiveCommand<br/>(WEB-INF/lib)"]
-    DEL["Optional Existing Archiver<br/>(S3 / Local / DuraCloud)"]
+    DEL["Optional Delegate Archiver<br/>(S3 / Local / DuraCloud)"]
     API["dx.obraa.org<br/>POST /api/link/upsert"]
     IA["Internet Archive<br/>SPN2 + IAS3 Snapshot"]
-    RES["dx.obraa.org Resolver<br/>AI/TDM Headers + ?info"]
+    RES["dx.obraa.org Resolver<br/>AI Consent Headers + ?info"]
     IDX["obraa.org Portal<br/>OAI-PMH + IndexNow"]
 
     DV -->|"Dataset published"| WF
     WF -->|"Class.forName"| CMD
-    CMD -.->|"Runs first if set"| DEL
-    CMD -->|"Metadata JSON (< 3 KB)"| API
+    CMD -.->|"1. Run first if configured"| DEL
+    CMD -->|"2. Metadata JSON (< 3 KB)"| API
     API --> IA
     API --> RES
     API --> IDX
 ```
 
-When the sync succeeds, Dataverse saves `https://dx.obraa.org/<pid>?info` in `DatasetVersion.archivalCopyLocation` with `status: "success"`.
+When a sync succeeds, Dataverse saves `https://dx.obraa.org/<pid>?info` in `DatasetVersion.archivalCopyLocation` with `status: "success"`. If you also configure a delegate archiver (such as `S3SubmitToArchiveCommand` or `LocalSubmitToArchiveCommand`), the delegate runs first and keeps its own `archivalCopyLocation` value.
 
-If your repository already uses another Dataverse archiver (such as `S3SubmitToArchiveCommand` or `LocalSubmitToArchiveCommand`), you can set `delegate-archiver-class`. Your existing archiver runs first and keeps its `archivalCopyLocation` record, and OBRAA runs right after.
+If `dx.obraa.org` is down or returns a `429` or `5xx` error after retries, the plugin logs a warning with a masked token (`ob_partner_***xxxx`) and still returns `WorkflowStepResult.OK`, so dataset publication is never blocked or rolled back.
 
-If `dx.obraa.org` is temporarily down or returns `429` or `5xx`, the plugin retries up to two times, logs a warning with a masked token (`ob_partner_***xxxx`), and still returns `WorkflowStepResult.OK` by default so dataset publication is never blocked or rolled back.
+## What Is Sent and What Stays Local
 
-## What Is Sent and What Stays on Your Server
-
-| Sent to `dx.obraa.org` | Stays on your Dataverse server |
+| Sent to `dx.obraa.org` | Stays on Your Dataverse Server |
 | :--- | :--- |
-| Persistent identifier (`10.xxxx/...`, `ark:...`, or `hdl:...`) | All dataset files, tables, and binaries |
-| Public dataset page URL (`/dataset.xhtml?persistentId=...`) | Unpublished drafts and private datasets |
-| Title, authors, primary author ORCID (if set), plain-text abstract | Restricted or embargoed file names and download links |
-| Release date, license, rights status, collection and publisher name | User accounts, Dataverse API keys, and database credentials |
-| AI consent settings (`tdm_reservation`, `ai_disclosure`) | BagIt archive zips |
+| Dataset PID (`10.xxxx/...`, `ark:...`, `hdl:...`) | All dataset files, tables, and binaries |
+| Public landing page URL (`/dataset.xhtml?persistentId=...`) | Unpublished drafts and private datasets |
+| Title, authors, primary author ORCID (if present), plain-text abstract | Restricted or embargoed file names and download links |
+| Release date, license / rights status, collection and publisher name | User accounts, Dataverse API keys, and database credentials |
+| AI consent policy (`tdm_reservation`, `ai_disclosure`) | BagIt archive zips |
 | Optional v1.0 SHA-256 hash built from file checksums only (no filenames) | Raw file contents |
 
 ## Installation
@@ -57,12 +63,12 @@ If `dx.obraa.org` is temporarily down or returns `429` or `5xx`, the plugin retr
 
 Sign in to [obraa.org/organization](https://obraa.org/organization) and create an institutional Partner Bearer token (`ob_partner_...`).
 
-### 2. Build the JAR and Put It in `WEB-INF/lib`
+### 2. Build and Place the JAR in `WEB-INF/lib`
 
 > [!IMPORTANT]
-> Dataverse loads `:ArchiverClassName` with `Class.forName(...)` inside `dataverse.war`. Put `dataverse-obraa-1.0.0.jar` in `/opt/payara/deployments/dataverse/WEB-INF/lib/`, not in Payara's `domain1/lib/`.
+> Dataverse's `ArchiverUtil` loads `:ArchiverClassName` via `Class.forName(...)` inside `dataverse.war`. Place `dataverse-obraa-1.0.0.jar` in `/opt/payara/deployments/dataverse/WEB-INF/lib/` (not Payara's `domain1/lib/`, which cannot see `WEB-INF/classes`).
 
-If you build Dataverse with Docker, compile the plugin in a second build stage against `gdcc/dataverse:latest` (Java 21):
+Build directly against `gdcc/dataverse:latest` (Java 21) in a multi-stage Dockerfile:
 
 ```dockerfile
 FROM gdcc/dataverse:latest AS dvbase
@@ -85,37 +91,43 @@ RUN chown payara:payara /opt/payara/deployments/dataverse/WEB-INF/lib/dataverse-
 USER payara
 ```
 
-### 3. Add Configuration
+### 3. Configure Environment Variables
 
-Settings follow Dataverse 6.x MicroProfile Config names (`-Ddataverse.archiver.obraa.<option>` for JVM flags, or `dataverse_archiver_obraa_<option>` for Docker environment variables with hyphens written as `__`):
+`dataverse-obraa` follows Dataverse 6.x MicroProfile Config naming (`-Ddataverse.archiver.obraa.<option>` or Docker env `dataverse_archiver_obraa_<option>` with hyphens mapped to `__`):
 
 | Docker Environment Variable | JVM System Property | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `dataverse_archiver_obraa_api__url` | `dataverse.archiver.obraa.api-url` | `https://dx.obraa.org` | OBRAA API base URL |
+| `dataverse_archiver_obraa_api__url` | `dataverse.archiver.obraa.api-url` | `https://dx.obraa.org` | OBRAA Resolver API base URL |
 | `dataverse_archiver_obraa_api__token` | `dataverse.archiver.obraa.api-token` | `""` (disabled) | Partner Bearer token (`ob_partner_...`) |
-| `dataverse_archiver_obraa_tdm__reservation` | `dataverse.archiver.obraa.tdm-reservation` | `true` | `true` opts out of AI/TDM scraping; `false` allows TDM |
-| `dataverse_archiver_obraa_ai__disclosure` | `dataverse.archiver.obraa.ai-disclosure` | `none` | `none`, `editorial_assist`, `computational_tool`, or `synthetic` |
+| `dataverse_archiver_obraa_tdm__reservation` | `dataverse.archiver.obraa.tdm-reservation` | `true` | `true` reserves TDM/AI rights; `false` allows TDM |
+| `dataverse_archiver_obraa_ai__disclosure` | `dataverse.archiver.obraa.ai-disclosure` | `none` | `none`, `editorial_assist`, `computational_tool`, `synthetic` |
 | `dataverse_archiver_obraa_timeout__ms` | `dataverse.archiver.obraa.timeout-ms` | `6000` | HTTP timeout in milliseconds (`1000` to `30000`) |
-| `dataverse_archiver_obraa_fail__on__error` | `dataverse.archiver.obraa.fail-on-error` | `false` | Leave `false` so remote errors do not block publishing |
-| `dataverse_archiver_obraa_delegate__archiver__class` | `dataverse.archiver.obraa.delegate-archiver-class` | `""` | Optional existing `AbstractSubmitToArchiveCommand` to run first |
-| `dataverse_archiver_obraa_site__url` | `dataverse.archiver.obraa.site-url` | `DATAVERSE_SITEURL` | Override the public base URL used for dataset links |
+| `dataverse_archiver_obraa_fail__on__error` | `dataverse.archiver.obraa.fail-on-error` | `false` | Keep `false` so remote errors never block publication |
+| `dataverse_archiver_obraa_delegate__archiver__class` | `dataverse.archiver.obraa.delegate-archiver-class` | `""` | Optional secondary `AbstractSubmitToArchiveCommand` to run first |
+| `dataverse_archiver_obraa_site__url` | `dataverse.archiver.obraa.site-url` | `DATAVERSE_SITEURL` | Override public base URL for dataset landing links |
 
-Example `docker-compose.yml` environment block (see also [`docker-compose.example.yml`](docker-compose.example.yml)):
+<details>
+<summary>Example <code>docker-compose.yml</code> snippet</summary>
 
 ```yaml
-environment:
-  - dataverse_archiver_obraa_api__url=https://dx.obraa.org
-  - dataverse_archiver_obraa_api__token=${OBRAA_API_TOKEN}
-  - dataverse_archiver_obraa_tdm__reservation=true
-  - dataverse_archiver_obraa_ai__disclosure=none
-  - dataverse_archiver_obraa_fail__on__error=false
-  # Optional: keep an existing S3 or Local BagIt archiver running too
-  # - dataverse_archiver_obraa_delegate__archiver__class=edu.harvard.iq.dataverse.engine.command.impl.S3SubmitToArchiveCommand
+services:
+  dataverse:
+    image: your-org/dataverse-with-obraa:latest
+    environment:
+      - dataverse_archiver_obraa_api__url=https://dx.obraa.org
+      - dataverse_archiver_obraa_api__token=${OBRAA_API_TOKEN}
+      - dataverse_archiver_obraa_tdm__reservation=true
+      - dataverse_archiver_obraa_ai__disclosure=none
+      - dataverse_archiver_obraa_fail__on__error=false
+      # Optional: keep your existing S3 or Local BagIt archiver running too
+      # - dataverse_archiver_obraa_delegate__archiver__class=edu.harvard.iq.dataverse.engine.command.impl.S3SubmitToArchiveCommand
 ```
+
+</details>
 
 ### 4. Register the Archiver and Workflow
 
-Run [`install-workflow.sh`](install-workflow.sh) against your Dataverse admin API. If `/api/admin` is locked behind `:BlockedApiKey`, pass `DATAVERSE_UNBLOCK_KEY`:
+Run [`install-workflow.sh`](install-workflow.sh) against your Dataverse admin API. On production servers where `/api/admin` is protected by `:BlockedApiKey`, pass `DATAVERSE_UNBLOCK_KEY`:
 
 ```bash
 DATAVERSE_URL=http://127.0.0.1:8080 \
@@ -125,13 +137,13 @@ DATAVERSE_UNBLOCK_KEY="<your_:BlockedApiKey>" \
 
 ## Admin CLI
 
-The same JAR can be run from the command line (`ObraaReconcileCli`) to test your token, backfill older published datasets, or mark deaccessioned datasets as withdrawn in OBRAA (since Dataverse does not have a `PostDeaccession` workflow trigger):
+You can also run the same JAR from the command line (`ObraaReconcileCli`) to test your token, backfill older datasets, or sync deaccessioned datasets:
 
 ```bash
-# Test the Partner API token inside the container
+# 1. Verify Partner API token inside the container
 java -jar /opt/payara/deployments/dataverse/WEB-INF/lib/dataverse-obraa-1.0.0.jar --check
 
-# Backfill existing published datasets through Dataverse's admin archive endpoint
+# 2. Backfill existing published datasets via Dataverse's Admin Archive API
 OBRAA_API_TOKEN=ob_partner_... java -jar dataverse-obraa-1.0.0.jar \
   --backfill \
   --dataverse-url https://repo.example.edu \
@@ -139,24 +151,24 @@ OBRAA_API_TOKEN=ob_partner_... java -jar dataverse-obraa-1.0.0.jar \
   --delay-ms 600 \
   --limit 100
 
-# Check for deaccessioned datasets and tombstone them in OBRAA (good for a daily cron)
+# 3. Sync deaccessioned datasets (run on a daily cron; Dataverse has no PostDeaccession workflow)
 OBRAA_API_TOKEN=ob_partner_... java -jar dataverse-obraa-1.0.0.jar \
   --reconcile-deaccessions \
   --dataverse-url https://repo.example.edu \
   --dry-run
 
-# Manually tombstone a single withdrawn PID
+# 4. Manually tombstone a single withdrawn PID
 OBRAA_API_TOKEN=ob_partner_... java -jar dataverse-obraa-1.0.0.jar \
   --tombstone 10.7910/DVN/EXAMPLE \
   --reason "Deaccessioned by repository administrator."
 ```
 
-## Edge Cases and Behavior
+## Notes
 
-- Local and staging URLs (`localhost`, `.local`, `.internal`, `127.x`, `::1`, `10.x`, `192.168.x`, `172.16-31.x`) are skipped with an `INFO` log instead of failing with `400 INVALID_URL`.
-- Datasets using PermaLink (`perma:...`) are skipped cleanly because OBRAA supports DOIs, ARKs, and Handles.
-- When a dataset is edited and published again as v1.1 or v2.0, the plugin sends the updated version number without overwriting the sealed v1.0 `sha256` hash. If OBRAA returns `409 IMMUTABLE_INITIAL_FINGERPRINT` during a backfill, the plugin retries once without `sha256`.
-- When Dataverse calls `performArchiveSubmission` outside a database transaction, `DataverseMetadataMapper` catches detached JPA reads and falls back to the OAI-ORE `JsonObject` already passed into the archiver.
+- Landing URLs on `localhost`, `.local`, `.internal`, or private IPs (`10.x`, `192.168.x`, `172.16-31.x`) are skipped cleanly with an `INFO` log.
+- Datasets using `perma:` links are skipped because OBRAA only resolves DOIs, ARKs, and Handles.
+- Initial v1.0 SHA-256 hashes cannot be overwritten in OBRAA. Newer versions (v1.1, v2.0+) send the updated version number without `sha256`, and retry automatically if `409 IMMUTABLE_INITIAL_FINGERPRINT` happens during a backfill.
+- `DataverseMetadataMapper` falls back to the OAI-ORE `JsonObject` if Dataverse runs archiving outside a database transaction.
 
 ## License
 
