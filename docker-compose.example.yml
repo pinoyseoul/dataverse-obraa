@@ -1,0 +1,18 @@
+services:
+  dataverse:
+    image: gdcc/dataverse:6.12.1
+    ports:
+      - "8080:8080"
+    environment:
+      # Standard Dataverse 6.x MicroProfile Config keys (dataverse.archiver.obraa.*)
+      dataverse_archiver_obraa_api__url: "https://dx.obraa.org"
+      dataverse_archiver_obraa_api__token: "${OBRAA_API_TOKEN}"
+      dataverse_archiver_obraa_tdm__reservation: "true"
+      dataverse_archiver_obraa_ai__disclosure: "none"
+      dataverse_archiver_obraa_timeout__ms: "6000"
+      dataverse_archiver_obraa_fail__on__error: "false"
+      # Optional: chain an existing Dataverse archiver (S3 / Local / DuraCloud)
+      # dataverse_archiver_obraa_delegate__archiver__class: "edu.harvard.iq.dataverse.engine.command.impl.S3SubmitToArchiveCommand"
+    volumes:
+      # Place the compiled JAR inside dataverse.war's WEB-INF/lib (required for Class.forName in ArchiverUtil)
+      - ./target/dataverse-obraa-1.0.0.jar:/opt/payara/deployments/dataverse/WEB-INF/lib/dataverse-obraa-1.0.0.jar:ro
