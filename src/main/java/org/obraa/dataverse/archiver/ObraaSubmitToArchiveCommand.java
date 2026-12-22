@@ -25,7 +25,7 @@ import java.util.logging.Logger;
  * Works for all supported Dataverse PIDs (DOIs from DataCite/EZID/Crossref, ARKs, and Handles)
  * via Dataverse's built-in PostPublishDataset "archiver" workflow step and native Admin Archive API.
  *
- * Sends metadata-only JSON (< 3 KB) — never builds BagIt zips or uploads dataset files to OBRAA.
+ * Sends metadata-only JSON (< 3 KB) and never builds BagIt zips or uploads dataset files to OBRAA.
  * Optionally chains a secondary AbstractSubmitToArchiveCommand (such as S3SubmitToArchiveCommand
  * or LocalSubmitToArchiveCommand) when dataverse.archiver.obraa.delegate-archiver-class is set.
  */

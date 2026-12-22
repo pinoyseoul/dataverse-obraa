@@ -18,7 +18,7 @@ import java.util.logging.Logger;
 /**
  * Zero-dependency HTTP client for the OBRAA Partner API (dx.obraa.org).
  *
- * Uses Java 17's built-in java.net.http.HttpClient with bounded retries for
+ * Uses Java's built-in java.net.http.HttpClient with bounded retries for
  * HTTP 429 (respecting Retry-After) and transient 5xx/network failures, plus
  * automatic single retry without sha256 on 409 IMMUTABLE_INITIAL_FINGERPRINT.
  */
