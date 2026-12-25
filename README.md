@@ -15,7 +15,7 @@ Dataverse handles local storage, versioning, and PID minting well, but repositor
 1. **Global Discovery**: Makes your published datasets discoverable across academic search engines, library catalogs, and open-science indexes (via OAI-PMH `oai_dc`/`oai_datacite`/`oai_openaire`, IndexNow, and your institution's catalog page on `obraa.org`), without changing your current PID provider or editing Dataverse core code.
 2. **AI Scraper Consent**: Tells AI crawlers and scrapers whether your researchers' datasets may be used for AI training, serving standard machine-readable consent signals (`TDM-Reservation`, `TDM-Policy`, IETF `Content-Usage`, `Content-Signal`, and `X-Robots-Tag: noai, noimageai`) on each dataset's resolver page.
 3. **Permanent Link Archiving**: Automatically saves a backup snapshot of every dataset's public landing page in the Internet Archive (SPN2/IAS3), so citations never turn into dead links if your server moves or goes offline.
-4. **File Authenticity**: Records the exact SHA-256 fingerprint of published dataset files (when stored with `SHA-256`) so anyone can verify a downloaded file has not been altered — without ever uploading your data files to another server.
+4. **File Authenticity**: Records the exact SHA-256 fingerprint of published dataset files (when stored with `SHA-256`) so anyone can verify a downloaded file has not been altered without ever uploading your data files to another server.
 
 OBRAA is a metadata and PID resolver service, not a file host. This plugin never uploads dataset files, PDFs, or BagIt zips to OBRAA. It only sends a small JSON metadata payload (under 3 KB) when a version is published.
 
@@ -171,10 +171,6 @@ OBRAA_API_TOKEN=ob_partner_... java -jar dataverse-obraa-1.0.0.jar \
 - `sha256` is only sent when a dataset version has a single file stored with Dataverse's `SHA-256` checksum. Multi-file, `MD5`, or `SHA-512` datasets leave `sha256` blank so the author can verify and seal the real file directly in `obraa.org` or `dx.obraa.org`. If you want automatic single-file sealing, set `:FileFixityChecksumAlgorithm` to `SHA-256` in Dataverse.
 - Initial `sha256` hashes cannot be overwritten once sealed in OBRAA. If a later version (v2.0+) has a different file hash, the plugin automatically retries without `sha256` on `409 IMMUTABLE_INITIAL_FINGERPRINT` so metadata updates still succeed.
 - `DataverseMetadataMapper` falls back to the OAI-ORE `JsonObject` if Dataverse runs archiving outside a database transaction.
-
-## Institutional Background
-
-Engineered by [OBRA Incorporated](https://obra.openscience.ph) as part of the **[OpenScience.ph](https://openscience.ph)** open scholarly infrastructure, alongside [`gdcc/pids-ark`](https://github.com/gdcc/pids-ark) and [`pubpub-ark`](https://github.com/pinoyseoul/pubpub-ark).
 
 ## License
 
