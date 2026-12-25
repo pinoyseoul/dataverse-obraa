@@ -146,7 +146,7 @@ public final class DataverseMetadataMapper {
             return null;
         }
         String normalizedType = checksumType.trim().toUpperCase(Locale.ROOT).replace("-", "");
-        if (!"SHA256".equals(normalizedType)) {
+        if (!"SHA256".equals(normalizedType) && !normalizedType.endsWith("/SHA256")) {
             return null;
         }
         String cleanVal = checksumValue.trim().toLowerCase(Locale.ROOT);
