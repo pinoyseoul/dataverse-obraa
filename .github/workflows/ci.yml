@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository (SHA-256 compatible)
@@ -24,5 +24,23 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Run Maven unit tests
-        run: mvn -B test
+      - name: Extract Dataverse 6.x runtime classes from gdcc/dataverse:latest
+        run: |
+          mkdir -p /tmp/dv
+          docker create --name dvbase gdcc/dataverse:latest
+          docker cp dvbase:/opt/payara/deployments/dataverse/WEB-INF/classes /tmp/dv/classes
+          docker cp dvbase:/opt/payara/deployments/dataverse/WEB-INF/lib /tmp/dv/lib
+          docker cp dvbase:/opt/payara/appserver/glassfish/modules /tmp/dv/modules
+          docker rm dvbase
+
+      - name: Compile plugin against Dataverse 6.x and run JUnit 5 tests
+        run: |
+          mkdir -p target/classes target/test-classes
+          find src/main/java -name "*.java" > target/main-sources.txt
+          javac -cp "/tmp/dv/classes:/tmp/dv/lib/*:/tmp/dv/modules/*" -d target/classes @target/main-sources.txt
+          curl -fsSL -o /tmp/junit-console.jar https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/1.10.2/junit-platform-console-standalone-1.10.2.jar
+          find src/test/java -name "*.java" > target/test-sources.txt
+          javac -cp "target/classes:/tmp/dv/classes:/tmp/dv/lib/*:/tmp/dv/modules/*:/tmp/junit-console.jar" -d target/test-classes @target/test-sources.txt
+          java -jar /tmp/junit-console.jar execute \
+            --class-path "target/classes:target/test-classes:/tmp/dv/classes:/tmp/dv/lib/*:/tmp/dv/modules/*" \
+            --scan-class-path
