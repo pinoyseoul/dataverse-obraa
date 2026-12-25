@@ -55,7 +55,7 @@ If `dx.obraa.org` is down or returns a `429` or `5xx` error after retries, the p
 | Title, authors, primary author ORCID (if present), plain-text abstract | Restricted or embargoed file names and download links |
 | Release date, license / rights status, collection and publisher name | User accounts, Dataverse API keys, and database credentials |
 | AI consent policy (`tdm_reservation`, `ai_disclosure`) | BagIt archive zips |
-| Optional v1.0 SHA-256 hash built from file checksums only (no filenames) | Raw file contents |
+| Exact file SHA-256 (only for single-file datasets stored with `SHA-256`; left blank otherwise) | Raw file contents |
 
 ## Installation
 
@@ -167,7 +167,8 @@ OBRAA_API_TOKEN=ob_partner_... java -jar dataverse-obraa-1.0.0.jar \
 
 - Landing URLs on `localhost`, `.local`, `.internal`, or private IPs (`10.x`, `192.168.x`, `172.16-31.x`) are skipped cleanly with an `INFO` log.
 - Datasets using `perma:` links are skipped because OBRAA only resolves DOIs, ARKs, and Handles.
-- Initial v1.0 SHA-256 hashes cannot be overwritten in OBRAA. Newer versions (v1.1, v2.0+) send the updated version number without `sha256`, and retry automatically if `409 IMMUTABLE_INITIAL_FINGERPRINT` happens during a backfill.
+- `sha256` is only sent when a dataset version has a single file stored with Dataverse's `SHA-256` checksum. Multi-file, `MD5`, or `SHA-512` datasets leave `sha256` blank so the author can verify and seal the real file directly in `obraa.org` or `dx.obraa.org`. If you want automatic single-file sealing, set `:FileFixityChecksumAlgorithm` to `SHA-256` in Dataverse.
+- Initial `sha256` hashes cannot be overwritten once sealed in OBRAA. If a later version (v2.0+) has a different file hash, the plugin automatically retries without `sha256` on `409 IMMUTABLE_INITIAL_FINGERPRINT` so metadata updates still succeed.
 - `DataverseMetadataMapper` falls back to the OAI-ORE `JsonObject` if Dataverse runs archiving outside a database transaction.
 
 ## License

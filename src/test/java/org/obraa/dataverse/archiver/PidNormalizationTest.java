@@ -55,5 +55,12 @@ class PidNormalizationTest {
 
         String listJson = "{\"items\":[{\"pid\":\"ark:14373/x3active\",\"status\":\"active\"},{\"pid\":\"ark:14373/x3old\",\"status\":\"withdrawn\"}]}";
         assertEquals(java.util.List.of("ark:14373/x3active"), ObraaReconcileCli.extractActivePids(listJson));
+
+        String validSha = "a".repeat(64);
+        assertEquals(validSha, DataverseMetadataMapper.normalizeExactSha256("SHA256", validSha.toUpperCase()));
+        assertEquals(validSha, DataverseMetadataMapper.normalizeExactSha256("SHA-256", validSha));
+        assertNull(DataverseMetadataMapper.normalizeExactSha256("MD5", "d41d8cd98f00b204e9800998ecf8427e"));
+        assertNull(DataverseMetadataMapper.normalizeExactSha256("SHA512", "b".repeat(128)));
+        assertNull(DataverseMetadataMapper.normalizeExactSha256("SHA256", "not-a-valid-hash"));
     }
 }

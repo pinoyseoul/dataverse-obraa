@@ -18,13 +18,9 @@ import jakarta.json.JsonValue;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -38,7 +34,6 @@ import java.util.TimeZone;
 public final class DataverseMetadataMapper {
 
     private static final int MAX_DESCRIPTION_LENGTH = 2048;
-    private static final String MANAGED_NAAN_PREFIX = "ark:35919/";
 
     private DataverseMetadataMapper() {
     }
@@ -144,44 +139,68 @@ public final class DataverseMetadataMapper {
     }
 
     /**
-     * Computes a privacy-safe dataset fingerprint from file checksums only (never exposing filenames).
+     * Validates an exact file SHA-256 checksum. Never synthesizes or hashes MD5/SHA-512/metadata.
      */
-    public static String computePrivacySafeManifestSha256(List<FileMetadata> fileMetadatas) {
-        if (fileMetadatas == null || fileMetadatas.isEmpty()) {
+    public static String normalizeExactSha256(String checksumType, String checksumValue) {
+        if (checksumType == null || checksumValue == null) {
             return null;
         }
-        List<String> entries = new ArrayList<>();
-        String singleSha256 = null;
-        int checksumCount = 0;
+        String normalizedType = checksumType.trim().toUpperCase(Locale.ROOT).replace("-", "");
+        if (!"SHA256".equals(normalizedType)) {
+            return null;
+        }
+        String cleanVal = checksumValue.trim().toLowerCase(Locale.ROOT);
+        return cleanVal.matches("^[0-9a-f]{64}$") ? cleanVal : null;
+    }
 
-        for (FileMetadata fm : fileMetadatas) {
+    /**
+     * Extracts the exact cryptographic SHA-256 of the dataset's asset ONLY when the version
+     * contains a single file stored with SHA-256. Returns null (leaving sha256 blank) for
+     * metadata-only, multi-file, or non-SHA-256 datasets so OBRAA records are never sealed
+     * with unverifiable synthetic hashes.
+     */
+    public static String extractExactSingleFileSha256(DatasetVersion dv, JsonObject ore) {
+        try {
+            List<FileMetadata> fileMetadatas = dv.getFileMetadatas();
+            if (fileMetadatas == null || fileMetadatas.size() != 1) {
+                return null;
+            }
+            FileMetadata fm = fileMetadatas.get(0);
             if (fm == null || fm.getDataFile() == null) {
-                continue;
+                return null;
             }
             DataFile df = fm.getDataFile();
-            String val = df.getChecksumValue();
-            if (val == null || val.isBlank()) {
-                continue;
-            }
-            DataFile.ChecksumType type = df.getChecksumType();
-            String typeLabel = type != null ? type.name() : "UNKNOWN";
-            String cleanVal = val.trim().toLowerCase(Locale.ROOT);
-            entries.add(typeLabel + ":" + cleanVal);
-            checksumCount++;
-            if (type == DataFile.ChecksumType.SHA256 && cleanVal.matches("^[0-9a-f]{64}$")) {
-                singleSha256 = cleanVal;
-            }
+            String typeName = df.getChecksumType() != null ? df.getChecksumType().name() : null;
+            return normalizeExactSha256(typeName, df.getChecksumValue());
+        } catch (RuntimeException ignored) {
+            // Detached JPA relation outside transaction; fall back to materialized OAI-ORE map
+            return extractExactSingleFileSha256FromOre(ore);
         }
+    }
 
-        if (checksumCount == 0) {
+    private static String extractExactSingleFileSha256FromOre(JsonObject ore) {
+        if (ore == null) {
             return null;
         }
-        if (checksumCount == 1 && singleSha256 != null) {
-            return singleSha256;
+        JsonObject describes = ore.getJsonObject("ore:describes");
+        if (describes == null || !describes.containsKey("ore:aggregates")) {
+            return null;
         }
-
-        Collections.sort(entries);
-        return sha256Hex(String.join("\n", entries));
+        JsonValue aggVal = describes.get("ore:aggregates");
+        if (!(aggVal instanceof JsonArray arr) || arr.size() != 1) {
+            return null;
+        }
+        JsonValue first = arr.get(0);
+        if (!(first instanceof JsonObject fileObj) || !fileObj.containsKey("checksum")) {
+            return null;
+        }
+        JsonValue csVal = fileObj.get("checksum");
+        if (!(csVal instanceof JsonObject csObj)) {
+            return null;
+        }
+        String type = csObj.getString("@type", csObj.getString("type", ""));
+        String value = csObj.getString("@value", csObj.getString("value", ""));
+        return normalizeExactSha256(type, value);
     }
 
     /**
@@ -268,27 +287,14 @@ public final class DataverseMetadataMapper {
             payload.put("version", majorVersion);
         }
 
-        // Only attach initial sha256 on v1.0 (avoid 409 IMMUTABLE_INITIAL_FINGERPRINT on v1.1 / v2.0+)
-        if (isInitialVersion(dv)) {
-            String sha256 = safeManifestSha256(dv);
-            if (sha256 == null && normalizedPid.toLowerCase(Locale.ROOT).startsWith(MANAGED_NAAN_PREFIX)) {
-                sha256 = sha256Hex(normalizedPid + "|" + payload.get("title") + "|" + landingUrl);
-            }
-            if (sha256 != null) {
-                payload.put("sha256", sha256);
-            }
+        // Only send exact single-file SHA-256 (never synthetic hashes).
+        // If v1 was already sealed with a different real hash, ObraaApiClient retries cleanly without sha256 on 409.
+        String sha256 = extractExactSingleFileSha256(dv, ore);
+        if (sha256 != null) {
+            payload.put("sha256", sha256);
         }
 
         return payload;
-    }
-
-    private static boolean isInitialVersion(DatasetVersion dv) {
-        Long major = dv.getVersionNumber();
-        Long minor = dv.getMinorVersionNumber();
-        if (major == null) {
-            return true;
-        }
-        return major == 1L && (minor == null || minor == 0L);
     }
 
     private static String safeTitle(DatasetVersion dv, JsonObject ore) {
@@ -320,14 +326,6 @@ public final class DataverseMetadataMapper {
             // Detached JPA owner
         }
         return null;
-    }
-
-    private static String safeManifestSha256(DatasetVersion dv) {
-        try {
-            return computePrivacySafeManifestSha256(dv.getFileMetadatas());
-        } catch (RuntimeException ignored) {
-            return null;
-        }
     }
 
     private static List<String> extractCreators(DatasetVersion dv, JsonObject ore) {
@@ -448,16 +446,6 @@ public final class DataverseMetadataMapper {
             return url != null ? url.trim() : "";
         } catch (Throwable t) {
             return "";
-        }
-    }
-
-    public static String sha256Hex(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algorithm unavailable in JVM", e);
         }
     }
 }
