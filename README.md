@@ -1,5 +1,7 @@
 # dataverse-obraa
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25638359.svg)](https://doi.org/10.5281/zenodo.25638359)
+
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Dataverse](https://img.shields.io/badge/Dataverse-6.12%2B-orange.svg)](https://dataverse.org)
 [![Java](https://img.shields.io/badge/Java-21-red.svg)](pom.xml)
