@@ -4,20 +4,20 @@
 [![Dataverse](https://img.shields.io/badge/Dataverse-6.12%2B-orange.svg)](https://dataverse.org)
 [![Java](https://img.shields.io/badge/Java-21-red.svg)](pom.xml)
 
-An archiver plugin for Harvard Dataverse 6.12+ that connects published datasets to [OBRAA](https://obraa.org) (`dx.obraa.org`) for **global discovery**, **AI scraper consent**, **permanent link archiving**, and **file authenticity**.
+An archiver plugin for Harvard Dataverse 6.12+ that connects published datasets to [OBRAA](https://obraa.org) for automatic **Internet Archive preservation**, **AI scraper consent**, **file authenticity**, and **global discovery**.
 
-It works with any persistent identifier your Dataverse already uses: DataCite DOIs, EZID DOIs, Crossref DOIs, ARKs (including [`gdcc/pids-ark`](https://github.com/gdcc/pids-ark)), and Handles.
+It works alongside any persistent identifier your Dataverse already uses, including DataCite DOIs, EZID DOIs, Crossref DOIs, ARKs via [`gdcc/pids-ark`](https://github.com/gdcc/pids-ark), and Handles.
 
 ## Why Use This Plugin
 
-Dataverse handles local storage, versioning, and PID minting well, but repository admins and researchers still face four everyday needs after a dataset goes live:
+Dataverse handles local storage, versioning, and persistent identifiers well. Once a dataset goes live, however, repository managers and researchers still face four ongoing gaps:
 
-1. **Global Discovery**: Makes your published datasets discoverable across academic search engines, library catalogs, and open-science indexes (via OAI-PMH `oai_dc`/`oai_datacite`/`oai_openaire`, IndexNow, and your institution's catalog page on `obraa.org`), without changing your current PID provider or editing Dataverse core code.
-2. **AI Scraper Consent**: Tells AI crawlers and scrapers whether your researchers' datasets may be used for AI training, serving standard machine-readable consent signals (`TDM-Reservation`, `TDM-Policy`, IETF `Content-Usage`, `Content-Signal`, and `X-Robots-Tag: noai, noimageai`) on each dataset's resolver page.
-3. **Permanent Link Archiving**: Automatically saves a backup snapshot of every dataset's public landing page in the Internet Archive (SPN2/IAS3), so citations never turn into dead links if your server moves or goes offline.
-4. **File Authenticity**: Records the exact SHA-256 fingerprint of published dataset files (when stored with `SHA-256`) so anyone can verify a downloaded file has not been altered without ever uploading your data files to another server.
+1. **Internet Archive Preservation**: Every published dataset page is automatically preserved in the Internet Archive through SPN2 and IAS3. Your scholarly record remains accessible even if an institutional server moves, changes domains, or goes offline.
+2. **AI Scraper Consent**: Each dataset resolver page serves machine-readable opt-out and consent signals so AI crawlers know whether your researchers' work may be used for training. Supported standards include `TDM-Reservation`, `TDM-Policy`, IETF `Content-Usage`, `Content-Signal`, and `X-Robots-Tag: noai, noimageai`.
+3. **File Authenticity**: When a dataset file is stored with a `SHA-256` checksum, OBRAA records that fingerprint so anyone can verify a downloaded copy matches the published original. Your actual dataset files and BagIt archives never leave your server.
+4. **Global Discovery**: Your published metadata is syndicated to academic search engines, library harvesters, and your institution's catalog page on `obraa.org` via OAI-PMH and IndexNow, without altering Dataverse core code or switching PID providers.
 
-OBRAA is a metadata and PID resolver service, not a file host. This plugin never uploads dataset files, PDFs, or BagIt zips to OBRAA. It only sends a small JSON metadata payload (under 3 KB) when a version is published.
+OBRAA is a metadata and resolver service, not a file host. This plugin never uploads dataset files, PDFs, or BagIt zips. It sends only a small JSON metadata payload under 3 KB when a dataset version is published.
 
 ## Architecture
 
@@ -30,9 +30,9 @@ flowchart LR
     CMD["ObraaSubmitToArchiveCommand<br/>(WEB-INF/lib)"]
     DEL["Optional Delegate Archiver<br/>(S3 / Local / DuraCloud)"]
     API["dx.obraa.org<br/>POST /api/link/upsert"]
-    IA["Internet Archive<br/>Permanent Page Backup"]
+    IA["Internet Archive<br/>Automatic Page Preservation"]
     RES["dx.obraa.org Resolver<br/>AI Scraper Consent + ?info"]
-    IDX["obraa.org Portal<br/>Global Discovery (OAI-PMH + IndexNow)"]
+    IDX["obraa.org Portal<br/>Global Discovery"]
 
     DV -->|"Dataset published"| WF
     WF -->|"Class.forName"| CMD
