@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "dataverse-obraa: Post-Publication Archiving and AI Opt-Out Workflow for Dataverse"
+authors:
+  - family-names: "Ang"
+    given-names: "Nash"
+    affiliation: "OBRAA"
+    orcid: "https://orcid.org/0009-0001-7920-4027"
+repository-code: "https://github.com/pinoyseoul/dataverse-obraa"
+license: "Apache-2.0"
+keywords:
+  - "Dataverse"
+  - "research data"
+  - "Internet Archive"
+  - "W3C TDMRep"
+  - "open science"
+  - "Java"
+  - "OBRAA"

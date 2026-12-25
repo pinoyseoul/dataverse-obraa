@@ -1,0 +1,40 @@
+{
+  "title": "dataverse-obraa: Post-Publication Archiving and AI Opt-Out Workflow for Dataverse",
+  "upload_type": "software",
+  "access_right": "open",
+  "language": "eng",
+  "license": "apache-2.0",
+  "creators": [
+    {
+      "name": "Ang, Nash",
+      "affiliation": "OBRAA",
+      "orcid": "0009-0001-7920-4027"
+    }
+  ],
+  "description": "Institutional Dataverse installations publish critical research datasets, yet off-site web archiving and machine-readable AI opt-out signals usually require manual external scripts.\n\ndataverse-obraa is a post-publication external workflow step for Harvard Dataverse 6 and Java 21 that automates Internet Archive snapshots, OBRAA global indexing, and W3C TDMRep opt-out signals whenever a dataset is published.",
+  "keywords": [
+    "Dataverse",
+    "research data",
+    "Internet Archive",
+    "W3C TDMRep",
+    "open science",
+    "Java",
+    "OBRAA"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/pinoyseoul/dataverse-obraa",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://obraa.org",
+      "relation": "isDescribedBy"
+    },
+    {
+      "identifier": "https://dataverse.org/",
+      "relation": "references"
+    }
+  ],
+  "notes": "Built for Harvard Dataverse 6 and Java 21. Includes install and uninstall workflow scripts. Archived in Software Heritage under Save Request #2804361."
+}
