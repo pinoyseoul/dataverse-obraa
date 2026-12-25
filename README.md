@@ -172,6 +172,18 @@ OBRAA_API_TOKEN=ob_partner_... java -jar dataverse-obraa-1.0.0.jar \
 - Initial `sha256` hashes cannot be overwritten once sealed in OBRAA. If a later version (v2.0+) has a different file hash, the plugin automatically retries without `sha256` on `409 IMMUTABLE_INITIAL_FINGERPRINT` so metadata updates still succeed.
 - `DataverseMetadataMapper` falls back to the OAI-ORE `JsonObject` if Dataverse runs archiving outside a database transaction.
 
+## Uninstalling
+
+Before removing `dataverse-obraa-1.0.0.jar` from `WEB-INF/lib`, clear the Dataverse archiver setting and default `PostPublishDataset` workflow so future dataset publications do not throw `ClassNotFoundException`:
+
+```bash
+DATAVERSE_URL=http://127.0.0.1:8080 \
+DATAVERSE_UNBLOCK_KEY="<your_:BlockedApiKey>" \
+./uninstall-workflow.sh
+```
+
+Then remove `/opt/payara/deployments/dataverse/WEB-INF/lib/dataverse-obraa-1.0.0.jar` and restart Payara. Existing dataset PIDs and previously archived OBRAA records remain intact.
+
 ## License
 
 Apache License, Version 2.0. See [LICENSE](LICENSE).

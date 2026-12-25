@@ -72,6 +72,13 @@ public class ObraaApiClient {
             result = sendWithRetry("POST", endpoint, toJsonObject(retryPayload));
         }
 
+        if (result.statusCode() == 409
+                && result.body() != null
+                && result.body().contains("DUPLICATE_FINGERPRINT")) {
+            logger.info("OBRAA file fingerprint already sealed under an existing canonical ARK; treating as already preserved.");
+            return new ApiResult(200, result.body());
+        }
+
         return result;
     }
 
