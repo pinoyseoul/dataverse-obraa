@@ -4,7 +4,7 @@
 [![Dataverse](https://img.shields.io/badge/Dataverse-6.12%2B-orange.svg)](https://dataverse.org)
 [![Java](https://img.shields.io/badge/Java-21-red.svg)](pom.xml)
 
-An archiver plugin for Harvard Dataverse 6.12+ that connects published datasets to [OBRAA](https://obraa.org) for automatic **Internet Archive preservation**, **AI scraper consent**, **file authenticity**, and **global discovery**.
+A plugin for Harvard Dataverse 6.12+ that connects published datasets to [OBRAA](https://obraa.org) for automatic **Internet Archive preservation**, **AI scraper consent**, **file authenticity**, and **global discovery**.
 
 It works alongside any persistent identifier your Dataverse already uses, including DataCite DOIs, EZID DOIs, Crossref DOIs, ARKs via [`gdcc/pids-ark`](https://github.com/gdcc/pids-ark), and Handles.
 
