@@ -251,6 +251,22 @@ public final class DataverseMetadataMapper {
         }
 
         payload.put("resource_type", "Dataset");
+        payload.put("shoulder", "d1");
+
+        List<String> subjects = extractSubjects(dv);
+        if (!subjects.isEmpty()) {
+            payload.put("subjects", subjects);
+        }
+
+        String language = extractLanguage(dv);
+        if (language != null) {
+            payload.put("language_tag", language);
+        }
+
+        List<Map<String, String>> funding = extractFunding(dv);
+        if (!funding.isEmpty()) {
+            payload.put("funding", funding);
+        }
 
         String ownerName = safeOwnerName(dataset);
         if (ownerName != null) {
@@ -295,6 +311,95 @@ public final class DataverseMetadataMapper {
         }
 
         return payload;
+    }
+
+    private static List<String> extractSubjects(DatasetVersion dv) {
+        List<String> subjects = new ArrayList<>();
+        try {
+            List<DatasetField> fields = dv.getDatasetFields();
+            if (fields == null) {
+                return subjects;
+            }
+            for (DatasetField f : fields) {
+                if (f == null || f.getDatasetFieldType() == null) continue;
+                String name = f.getDatasetFieldType().getName();
+                if ("subject".equals(name)) {
+                    for (String v : f.getValues()) {
+                        if (v != null && !v.isBlank() && !subjects.contains(v.trim())) {
+                            subjects.add(v.trim());
+                        }
+                    }
+                } else if ("keyword".equals(name)) {
+                    for (var compound : f.getDatasetFieldCompoundValues()) {
+                        for (DatasetField child : compound.getChildDatasetFields()) {
+                            if (child.getDatasetFieldType() != null && "keywordValue".equals(child.getDatasetFieldType().getName())) {
+                                String v = child.getValue();
+                                if (v != null && !v.isBlank() && !subjects.contains(v.trim())) {
+                                    subjects.add(v.trim());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Detached JPA relation
+        }
+        return subjects.size() > 30 ? subjects.subList(0, 30) : subjects;
+    }
+
+    private static String extractLanguage(DatasetVersion dv) {
+        try {
+            List<DatasetField> fields = dv.getDatasetFields();
+            if (fields == null) return null;
+            for (DatasetField f : fields) {
+                if (f != null && f.getDatasetFieldType() != null && "language".equals(f.getDatasetFieldType().getName())) {
+                    for (String v : f.getValues()) {
+                        if (v != null && !v.isBlank()) {
+                            return v.trim().length() > 16 ? v.trim().substring(0, 16) : v.trim();
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Detached JPA relation
+        }
+        return null;
+    }
+
+    private static List<Map<String, String>> extractFunding(DatasetVersion dv) {
+        List<Map<String, String>> funding = new ArrayList<>();
+        try {
+            List<DatasetField> fields = dv.getDatasetFields();
+            if (fields == null) return funding;
+            for (DatasetField f : fields) {
+                if (f == null || f.getDatasetFieldType() == null || !"grantNumber".equals(f.getDatasetFieldType().getName())) continue;
+                for (var compound : f.getDatasetFieldCompoundValues()) {
+                    String agency = null;
+                    String number = null;
+                    for (DatasetField child : compound.getChildDatasetFields()) {
+                        if (child.getDatasetFieldType() == null) continue;
+                        String cn = child.getDatasetFieldType().getName();
+                        if ("grantNumberAgency".equals(cn) && child.getValue() != null && !child.getValue().isBlank()) {
+                            agency = child.getValue().trim();
+                        } else if ("grantNumberValue".equals(cn) && child.getValue() != null && !child.getValue().isBlank()) {
+                            number = child.getValue().trim();
+                        }
+                    }
+                    if (agency != null) {
+                        Map<String, String> entry = new LinkedHashMap<>();
+                        entry.put("funder_name", agency);
+                        if (number != null) {
+                            entry.put("award_number", number);
+                        }
+                        funding.add(entry);
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Detached JPA relation
+        }
+        return funding;
     }
 
     private static String safeTitle(DatasetVersion dv, JsonObject ore) {
